@@ -6,34 +6,30 @@ dns.setServers(['8.8.8.8', '1.1.1.1']);
 let client;
 let database;
 
-export async function connectDB() {
-  if (database) return database;
+let connecting;
 
-  if (!process.env.MONGODB_URI) {
-    throw new Error('MONGODB_URI is missing from environment variables');
-  }
 
-  client = new MongoClient(process.env.MONGODB_URI);
+export function connectDB() {
+  connecting ||= (async () => {
+    if (!process.env.MONGODB_URI) {
+      throw new Error('MONGODB_URI is missing from environment variables');
+    }
 
-  await client.connect();
+    client = new MongoClient(process.env.MONGODB_URI);
+    await client.connect();
+    database = client.db();
 
-  database = client.db();
+    await database.collection('payments').createIndex({ transactionId: 1 }, { unique: true });
+    await database.collection('reviews').createIndex({ orderId: 1 }, { unique: true });
+    await database.collection('listings').createIndex({ title: 'text', description: 'text' });
 
-  await database.collection('payments').createIndex(
-    { transactionId: 1 },
-    { unique: true }
-  );
+    return database;
+  })().catch((e) => {
+    connecting = undefined; 
+    throw e;
+  });
 
-  await database.collection('reviews').createIndex(
-    { orderId: 1 },
-    { unique: true }
-  );
-
-  await database.collection('listings').createIndex(
-    { title: 'text', description: 'text' }
-  );
-
-  return database;
+  return connecting;
 }
 
 export const db = () => database;
